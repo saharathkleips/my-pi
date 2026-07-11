@@ -20,7 +20,7 @@ Extensions are TypeScript modules that interface with the `ExtensionAPI`.
 ## Example Template
 
 ```typescript
-import { ExtensionAPI } from "@mariozechner/pi-coding-agent";
+import { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 
 export default async function (pi: ExtensionAPI) {

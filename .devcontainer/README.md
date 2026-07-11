@@ -47,4 +47,4 @@ If `~/.local/share/devcontainer/.gitconfig` exists, the setup script automatical
 ## Notes
 
 - The container persists pnpm, node_modules, shell history, and Pi state in named volumes.
-- The root `./setup.sh` installs `@mariozechner/pi-coding-agent` and links `extensions/`, `prompts/`, and `skills/` into the Pi agent directory.
+- The root `./setup.sh` installs `@earendil-works/pi-coding-agent` and links `extensions/`, `prompts/`, and `skills/` into the Pi agent directory.

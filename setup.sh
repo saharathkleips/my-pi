@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 HOME_DIR="${HOME:-/home/node}"
 PI_HOME="${PI_HOME:-$HOME_DIR/.pi}"
 PI_AGENT_DIR="${PI_AGENT_DIR:-$PI_HOME/agent}"
-PI_CODING_AGENT_VERSION="$(sed -nE 's/.*"@mariozechner\/pi-coding-agent": "([^"]+)".*/\1/p' "$SCRIPT_DIR/package.json")"
+PI_CODING_AGENT_VERSION="$(sed -nE 's/.*"@earendil-works\/pi-coding-agent": "([^"]+)".*/\1/p' "$SCRIPT_DIR/package.json")"
 
 echo "Setting up Pi workflow..."
 
@@ -15,7 +15,7 @@ if ! command -v pnpm >/dev/null 2>&1; then
 fi
 
 echo "Installing Pi Coding Agent..."
-pnpm install -g "@mariozechner/pi-coding-agent@${PI_CODING_AGENT_VERSION}"
+pnpm install -g "@earendil-works/pi-coding-agent@${PI_CODING_AGENT_VERSION}"
 
 echo "Linking workflow directories..."
 mkdir -p "$PI_AGENT_DIR"
