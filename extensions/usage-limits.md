@@ -10,7 +10,15 @@ Full details available by using `/usage-limits`.
 
 ## Supported Providers
 
-- `openai-codex`
+- `openai-codex` (legacy)
+- `openai` with ChatGPT OAuth, using separately configured legacy Codex credentials
+
+The usage endpoint rejects Pi's new `openai` OAuth token, so requests use
+Pi-managed `openai-codex` credentials instead. Sign in to OpenAI Codex (legacy)
+via `/login`; your selected model can stay unchanged. API-key models are excluded.
+
+These are legacy Codex usage windows, which may differ from the new OpenAI
+subscription-sharing allowance.
 
 ## Implementation Details
 

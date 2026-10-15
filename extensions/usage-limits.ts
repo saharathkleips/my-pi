@@ -126,7 +126,6 @@ async function maybeFetchForCurrentModel(
 ): Promise<NormalizedUsage | null> {
   if (!isSupportedUsageProvider(ctx)) return null;
 
-  const provider = ctx.model!.provider as SupportedProvider;
   const providerKey = getProviderKey(ctx);
   const existing = getCacheEntry(cache, providerKey);
   if (!options.forceRefresh && existing && !isCacheStale(existing)) {
@@ -136,7 +135,7 @@ async function maybeFetchForCurrentModel(
     return existing.inFlight;
   }
 
-  const inFlight = fetchUsage(ctx, provider)
+  const inFlight = fetchUsage(ctx)
     .then((data) => {
       cache.set(providerKey, {
         data,
@@ -172,11 +171,10 @@ async function maybeFetchForCurrentModel(
  * If another subscription provider is added later, this is a natural place to
  * branch to provider-specific fetchers.
  */
-async function fetchUsage(
-  ctx: ExtensionContext,
-  provider: SupportedProvider,
-): Promise<NormalizedUsage> {
-  const token = await getProviderAuthToken(ctx, provider);
+async function fetchUsage(ctx: ExtensionContext): Promise<NormalizedUsage> {
+  // The new OpenAI OAuth token cannot access the legacy usage endpoint.
+  // Resolve Codex credentials independently of the selected model.
+  const token = await getProviderAuthToken(ctx, "openai-codex");
   const response = await fetch(OPENAI_USAGE_URL, {
     headers: {
       accept: "application/json",
@@ -211,7 +209,11 @@ async function getProviderAuthToken(
   }
 
   const token = await ctx.modelRegistry.getApiKeyForProvider(provider);
-  if (!token) throw new Error(`No API key available for ${provider}`);
+  if (!token) {
+    throw new Error(
+      "Use /login to sign in to OpenAI Codex (legacy) for usage limits; your selected model can stay unchanged.",
+    );
+  }
   return token;
 }
 
@@ -304,7 +306,7 @@ function formatLongStatusWindow(
  * inspection and debugging without making the persistent UI too busy.
  */
 function formatUsageDetails(usage: NormalizedUsage): string[] {
-  const lines = ["Usage limits"];
+  const lines = ["Legacy OpenAI Codex usage limits"];
   if (usage.shortWindow) {
     lines.push(`short: ${formatWindowDetails(usage.shortWindow)}`);
   }
@@ -427,7 +429,12 @@ function numberOrNull(value: unknown): number | null {
  * status refresh, and fetch logic all stay in sync.
  */
 function isSupportedUsageProvider(ctx: ExtensionContext): boolean {
-  return ctx.model?.provider === "openai-codex";
+  const model = ctx.model;
+  if (!model) return false;
+  return (
+    model.provider === "openai-codex" ||
+    (model.provider === "openai" && ctx.modelRegistry.isUsingOAuth(model))
+  );
 }
 
 function getProviderKey(ctx: ExtensionContext): string {
