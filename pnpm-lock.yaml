@@ -11,6 +11,9 @@ importers:
       '@earendil-works/pi-coding-agent':
         specifier: ^0.80.3
         version: 0.80.3(ws@8.20.0)(zod@4.4.1)
+      '@earendil-works/pi-tui':
+        specifier: ^0.80.3
+        version: 0.80.3
       '@types/node':
         specifier: ^25.6.0
         version: 25.6.0
