@@ -1,9 +1,8 @@
-import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { createConnection } from "node:net";
-import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { realpath, stat } from "node:fs/promises";
+import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { discover, projectRoot, request } from "./nvim-bridge/client.ts";
 
 const widget = "nvim-jump";
 const visibleRefs = 7;
@@ -23,7 +22,7 @@ function linkLabel(text: string) {
     stripTerminalSequences(text)
       .replace(/(`+)([^`]+)\1/g, "$2")
       .replace(/\*\*([^*]+)\*\*|\*([^*]+)\*/g, (_, bold, italic) => bold ?? italic)
-      .replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " ")
+      .replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, " ")
       .replace(/\s+/g, " ")
       .trim() || undefined
   );
@@ -32,13 +31,6 @@ function linkLabel(text: string) {
 function inside(root: string, path: string) {
   const rel = relative(root, path);
   return !!rel && rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel);
-}
-
-async function projectRoot(cwd: string) {
-  for (let dir = cwd; ; dir = dirname(dir)) {
-    if (await stat(join(dir, ".git")).catch(() => undefined)) return dir;
-    if (dirname(dir) === dir) return cwd;
-  }
 }
 
 async function references(text: string, cwd: string, root: string) {
@@ -65,7 +57,7 @@ async function references(text: string, cwd: string, root: string) {
       const path = await realpath(candidate).catch(() => undefined);
       if (
         !path ||
-        /[\x00-\x1f\x7f-\x9f]/.test(path) ||
+        /\p{Cc}/u.test(path) ||
         !inside(root, path) ||
         !(await stat(path).catch(() => undefined))?.isFile()
       )
@@ -80,68 +72,12 @@ async function references(text: string, cwd: string, root: string) {
   return [...result.values()];
 }
 
-function requestJump(socket: string, target: Target): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const client = createConnection(socket);
-    const timer = setTimeout(() => client.destroy(new Error("Neovim did not answer")), 2500);
-    let reply = "";
-    client.on("error", reject);
-    client.once("close", () => {
-      clearTimeout(timer);
-      reject(new Error("Neovim closed the jump connection"));
-    });
-    client.once("connect", () =>
-      client.write(`${JSON.stringify({ path: target.path, line: target.line })}\n`),
-    );
-    client.setEncoding("utf8");
-    client.on("data", (chunk) => {
-      reply += chunk;
-      const newline = reply.indexOf("\n");
-      if (newline === -1 && reply.length < 256) return;
-      if (reply.slice(0, newline) === "ok") resolve();
-      else reject(new Error("Neovim refused the jump (file unavailable or editor busy)"));
-      client.destroy();
-    });
-  });
-}
-
-async function jump(root: string, target: Target) {
-  const dir = process.env.PI_NVIM_JUMP_DIR || join(homedir(), ".pi", "nvim-jump");
-  const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  });
-  const instances = [];
-  for (const name of names) {
-    if (!/^\d+-\d+\.json$/.test(name)) continue;
-    const file = join(dir, name);
-    try {
-      const meta = await stat(file, { bigint: true });
-      if (!meta.isFile() || meta.size > 8192n) continue;
-      const record = JSON.parse(await readFile(file, "utf8")) as { root?: string };
-      if (record.root === root) {
-        instances.push({
-          socket: join(dir, name.replace(/\.json$/, ".sock")),
-          focused: meta.mtimeNs,
-        });
-      }
-    } catch {
-      // An instance may exit or replace its record while we are reading it.
-    }
-  }
-  instances.sort((a, b) => (a.focused > b.focused ? -1 : a.focused < b.focused ? 1 : 0));
-  for (const { socket } of instances) {
-    try {
-      return await requestJump(socket, target);
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === "EACCES" || code === "EPERM") {
-        throw new Error(
-          `Cannot connect to Neovim. In nono, grant --allow-unix-socket-dir "${dir}".`,
-        );
-      }
-      if (code !== "ENOENT" && code !== "ECONNREFUSED") throw error;
-    }
+async function jump(root: string, { path, line }: Target) {
+  for (const instance of await discover("jump", root)) {
+    const reply = await request("jump", instance, { path, line });
+    if (reply === undefined) continue;
+    if (reply === "ok") return;
+    throw new Error("Neovim refused the jump (file unavailable or editor busy)");
   }
   throw new Error("No live Neovim with Pi jump enabled is open for this project");
 }

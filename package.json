@@ -17,6 +17,7 @@
     "oxfmt": "0.45.0",
     "oxlint": "1.60.0",
     "simple-git-hooks": "^2.11.0",
+    "typebox": "1.1.38",
     "typescript": "^5.4.5"
   },
   "simple-git-hooks": {

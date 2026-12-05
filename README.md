@@ -17,6 +17,11 @@ If you previously ran `setup.sh`, check `~/.pi/agent/extensions`, `prompts`, and
 
 Run Pi through your existing nono profile from whichever project you are working in. The sandbox must allow Pi to read this checkout and any other paths it needs. Containers remain useful for reproducible or isolated project environments, but are not required by this workflow.
 
+## Neovim
+
+- [File jumps](extensions/nvim-jump.md) open Pi’s file references in Neovim.
+- [Overseer](extensions/nvim-overseer.md) lets the agent manage dev servers, with launch approval in Neovim.
+
 ## Developing this repo
 
 Install Node.js and pnpm, then from this checkout:

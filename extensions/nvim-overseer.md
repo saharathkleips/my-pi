@@ -1,0 +1,9 @@
+# Neovim Overseer
+
+Ask Pi to “start the frontend dev server”, “list my dev servers”, or “restart the API”. The extension exposes an agent tool, not a slash command. It lists and controls tasks launched through this bridge; Neovim’s `Space o` still shows all Overseer tasks and their logs.
+
+Ask “why did the dev server fail?” and Pi can read the last 50 lines (up to 3 KiB) of the task’s retained output. This also works after a task exits, while Overseer still retains its output buffer. Logs are fetched on demand, not streamed. Dev servers can print sensitive data; retrieved output is included in Pi’s tool transcript.
+
+Open Neovim for the same Git worktree (same launch directory outside Git). Tasks run at the worktree root, even when Pi starts in a subdirectory. Pi chooses the command from the project; every launch and restart waits for explicit approval in Neovim. Review the executable, arguments, and directory in the popup, then press `y` to run once or `n`/`Esc` to cancel. Closing the prompt, disconnecting Pi, or waiting a minute cancels a pending approval. Neovim runs approved commands with its own permissions and environment, not Pi’s. `RUNNING` means Overseer started the task, not that an HTTP server is ready.
+
+The Neovim hook lives in the dotfiles repository. Re-run `./dotfiles` → **Neovim Install** to link the new Lua modules, then restart Neovim. Reload Pi if `my-pi` is installed, or try `pi -e ~/dev/my-pi/extensions/nvim-overseer.ts`. For a one-off nono launch, add `--allow-unix-socket-dir "$HOME/.pi/nvim-overseer"` before `--`. For a recurring grant, review and promote a profile draft with that socket directory. Don’t grant Neovim’s general RPC socket. The `nvim-jump` grant stays separate. For isolated tests, set `PI_NVIM_OVERSEER_DIR` to the same private absolute directory for both processes, distinct from the jump directory.
