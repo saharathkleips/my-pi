@@ -2,34 +2,30 @@
 
 Personal Pi Coding Agent workflow repo for extensions, prompts, and skills.
 
-## Linking this Project in Another Project's DevContainer
+## Host setup
 
-Essentially you can run this project's `setup.sh`, but the devcontainer needs to be able to see this repo's source files.
+Install Pi using your preferred installation method (see the [Pi documentation](https://github.com/earendil-works/pi-coding-agent)), then register this checkout once:
 
-### Shared Personalization Mount
-
-1. Add a shared personalization mount in that project's committed `devcontainer.json`:
-
-```json
-{
-  "mounts": [
-    "source=${localEnv:HOME}/.local/share/devcontainer,target=/home/node/.local/share/devcontainer,type=bind"
-  ]
-}
+```sh
+pi install /absolute/path/to/my-pi
+pi list
 ```
 
-2. On your machine, copy this repo into that mounted directory:
+Pi loads the conventional `extensions/`, `prompts/`, and `skills/` directories directly from the checkout, so edits take effect on reload or restart. Keep the checkout in place. This registers the package for your user, not just the current project; use `pi remove /absolute/path/to/my-pi` to unregister it. Local packages are not installed by Pi, so run `pnpm install --frozen-lockfile` in this checkout to install extension dependencies, including the Neovim extension's `pi-tui` dependency.
 
-```bash
-mkdir -p ~/.local/share/devcontainer
-cp -R $PATH_TO_MY_PI/my-pi ~/.local/share/devcontainer/my-pi
+If you previously ran `setup.sh`, check `~/.pi/agent/extensions`, `prompts`, and `skills` for symlinks to this checkout. Remove only those old symlinks before registering the package, to avoid loading the same resources twice. Do not delete real directories or unrelated configuration.
+
+Run Pi through your existing nono profile from whichever project you are working in. The sandbox must allow Pi to read this checkout and any other paths it needs. Containers remain useful for reproducible or isolated project environments, but are not required by this workflow.
+
+## Developing this repo
+
+Install Node.js and pnpm, then from this checkout:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm format
+pnpm typecheck
 ```
 
-3. In the other project, execute the setup script:
-
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-exec /home/node/.local/share/devcontainer/my-pi/setup.sh
-```
+The workspace configuration applies a seven-day minimum release age, blocks exotic transitive dependencies and trust-level downgrades, and controls dependency build scripts. The root `prepare` script installs a Git pre-commit hook that runs lint and formatting fixes and stages tracked changes; inspect `package.json` before installing. These settings apply to this workspace, not automatically to other projects or global installs. Review dependency and lockfile changes; these safeguards and nono are not substitutes for trusting code you run.

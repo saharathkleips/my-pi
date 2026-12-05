@@ -29,5 +29,5 @@ Thumbs.db
 # pi
 .pi/agent
 
-# local devcontainer personalization
+# Legacy local personalization (not part of this repository)
 .devcontainer/local.setup.sh
