@@ -172,6 +172,15 @@ export default function (pi: ExtensionAPI) {
     });
   }
 
+  pi.on("before_agent_start", (event, ctx) => {
+    if (!ctx.hasUI) return;
+    return {
+      systemPrompt:
+        event.systemPrompt +
+        "\n\nWhen pointing the user to a project file, prefer a project-relative Markdown link, e.g. [label](path/to/file.ts). Add a #L123 fragment if you know the relevant line. Link the first useful mention; no need to link repeats or guess line numbers.",
+    };
+  });
+
   pi.on("session_start", (_event, ctx) => refresh(ctx));
   pi.on("session_tree", (_event, ctx) => refresh(ctx));
   pi.on("agent_end", (_event, ctx) => refresh(ctx));

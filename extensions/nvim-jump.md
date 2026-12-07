@@ -1,6 +1,6 @@
 # Neovim jump
 
-With the `dotfiles.pi_jump` Neovim hook running, Pi adds an **Open in Neovim** widget above the prompt when the latest assistant reply cites existing project files as `path#L123` or as Markdown links without a line number. Left-click a row in Pi fullscreen mode, use **More files** for additional matches, or use `/nvim-jump` from the keyboard. Rows show the original link text first, then the filename and line, then the project-relative directory. Original links are unchanged.
+With the `dotfiles.pi_jump` Neovim hook running, Pi adds an **Open in Neovim** widget above the prompt when the latest assistant reply cites existing project files as `path#L123` or as Markdown links without a line number. Left-click a row in Pi fullscreen mode, use **More files** for additional matches, or use `/nvim-jump` from the keyboard. Rows show the original link text first, then the filename and line, then the project-relative directory. Original links are unchanged. In interactive sessions, the extension gives Pi a short reminder to link useful file references and include a line number when known.
 
 The extension looks up live Neovim instances at click time, picking the most recently focused one in the same Git worktree (or launch directory outside Git). Focus a different Neovim and click again to change the target. The jump does not move terminal focus.
 
