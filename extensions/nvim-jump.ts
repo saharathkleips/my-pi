@@ -4,9 +4,10 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { discover, projectRoot, request } from "./nvim-bridge/client.ts";
 
-const widget = "nvim-jump";
+const entry = "nvim-jump";
 const visibleRefs = 7;
 type Target = { path: string; line?: number; label?: string };
+type Data = { project: string; targets: Target[] };
 
 function displayParts(project: string, { path, line, label }: Target) {
   const file = basename(path);
@@ -83,9 +84,8 @@ async function jump(root: string, { path, line }: Target) {
 }
 
 export default function (pi: ExtensionAPI) {
-  let targets: Target[] = [];
-  let root = "";
   let revision = 0;
+  let lastCtx: ExtensionContext | undefined;
 
   async function open(ctx: ExtensionContext, project: string, target: Target) {
     try {
@@ -107,11 +107,7 @@ export default function (pi: ExtensionAPI) {
     if (target) await open(ctx, project, target);
   }
 
-  async function refresh(ctx: ExtensionContext) {
-    if (!ctx.hasUI) return;
-    const current = ++revision;
-    targets = [];
-    ctx.ui.setWidget(widget, undefined);
+  async function find(ctx: ExtensionContext) {
     const latest = ctx.sessionManager
       .getBranch()
       .findLast((entry) => entry.type === "message" && entry.message.role === "assistant");
@@ -126,51 +122,62 @@ export default function (pi: ExtensionAPI) {
       cwd,
       project,
     );
-    if (current !== revision || !found.length) return;
-    targets = found;
-    root = project;
-    const visible = found.slice(0, visibleRefs);
-    const more = found.slice(visibleRefs);
-    ctx.ui.setWidget(widget, (_tui, theme) => {
-      let widths: number[] = [];
-      return {
-        render(width: number) {
-          const rows = [
-            truncateToWidth(theme.fg("dim", "  Open in Neovim · /nvim-jump"), width),
-            ...visible.map((target) => {
-              const { title, directory } = displayParts(project, target);
-              return truncateToWidth(
-                `  ${theme.fg("accent", `[${title}]`)}${directory ? `  ${theme.fg("dim", directory)}` : ""}`,
-                width,
-              );
-            }),
-          ];
-          if (more.length)
-            rows.push(
-              truncateToWidth(`  ${theme.fg("accent", `[More files (${more.length})]`)}`, width),
-            );
-          widths = rows.map(visibleWidth);
-          return rows;
-        },
-        invalidate() {},
-        handleMouse(event: { type: string; button: string; x: number; y: number }) {
-          if (
-            event.type !== "click" ||
-            event.button !== "left" ||
-            event.y < 1 ||
-            event.x < 2 ||
-            event.x >= (widths[event.y] ?? 0)
-          )
-            return;
-          const target = visible[event.y - 1];
-          if (target) void open(ctx, project, target);
-          else if (more.length && event.y === visible.length + 1) void pick(ctx, project, more);
-          else return;
-          return { handled: true };
-        },
-      };
-    });
+    return { project, found };
   }
+
+  async function embed(ctx: ExtensionContext) {
+    if (!ctx.hasUI) return;
+    const current = ++revision;
+    const result = await find(ctx);
+    if (current !== revision || !result?.found.length) return;
+    // TUI-only transcript entry: persisted, never sent to the model.
+    pi.appendEntry<Data>(entry, { project: result.project, targets: result.found });
+  }
+
+  pi.registerEntryRenderer(entry, (e, _options, theme) => {
+    const { project, targets: all } = e.data as Data;
+    const visible = all.slice(0, visibleRefs);
+    const more = all.slice(visibleRefs);
+    let widths: number[] = [];
+    return {
+      render(width: number) {
+        const rows = [
+          truncateToWidth(theme.fg("dim", "  Open in Neovim"), width),
+          ...visible.map((target) => {
+            const { title, directory } = displayParts(project, target);
+            return truncateToWidth(
+              `  ${theme.fg("accent", `[${title}]`)}${directory ? `  ${theme.fg("dim", directory)}` : ""}`,
+              width,
+            );
+          }),
+        ];
+        if (more.length)
+          rows.push(
+            truncateToWidth(`  ${theme.fg("accent", `[More files (${more.length})]`)}`, width),
+          );
+        widths = rows.map(visibleWidth);
+        return rows;
+      },
+      invalidate() {},
+      handleMouse(event: { type: string; button: string; x: number; y: number }) {
+        const ctx = lastCtx;
+        if (
+          !ctx ||
+          event.type !== "click" ||
+          event.button !== "left" ||
+          event.y < 1 ||
+          event.x < 2 ||
+          event.x >= (widths[event.y] ?? 0)
+        )
+          return;
+        const target = visible[event.y - 1];
+        if (target) void open(ctx, project, target);
+        else if (more.length && event.y === visible.length + 1) void pick(ctx, project, more);
+        else return;
+        return { handled: true };
+      },
+    };
+  });
 
   pi.on("before_agent_start", (event, ctx) => {
     if (!ctx.hasUI) return;
@@ -181,11 +188,14 @@ export default function (pi: ExtensionAPI) {
     };
   });
 
-  pi.on("session_start", (_event, ctx) => refresh(ctx));
-  pi.on("session_tree", (_event, ctx) => refresh(ctx));
-  pi.on("agent_end", (_event, ctx) => refresh(ctx));
-  pi.registerCommand("nvim-jump", {
-    description: "Open a file reference from the latest reply in Neovim",
-    handler: (_args, ctx) => pick(ctx, root, targets),
+  pi.on("session_start", (_event, ctx) => {
+    lastCtx = ctx;
+  });
+  pi.on("session_tree", (_event, ctx) => {
+    lastCtx = ctx;
+  });
+  pi.on("agent_end", (_event, ctx) => {
+    lastCtx = ctx;
+    return embed(ctx);
   });
 }
