@@ -5,7 +5,6 @@ import { stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil
 import { discover, projectRoot, request } from "./nvim-bridge/client.ts";
 
 const entry = "nvim-jump";
-const visibleRefs = 7;
 type Target = { path: string; line?: number; label?: string };
 type Data = { project: string; targets: Target[] };
 
@@ -95,18 +94,6 @@ export default function (pi: ExtensionAPI) {
     }
   }
 
-  async function pick(ctx: ExtensionContext, project: string, found: Target[]) {
-    if (!found.length)
-      return ctx.ui.notify("No project file references in the latest reply", "info");
-    const labels = found.map((target) => {
-      const { title, directory } = displayParts(project, target);
-      return directory ? `${title} · ${directory}` : title;
-    });
-    const choice = labels.length === 1 ? labels[0] : await ctx.ui.select("Open in Neovim", labels);
-    const target = choice && found[labels.indexOf(choice)];
-    if (target) await open(ctx, project, target);
-  }
-
   async function find(ctx: ExtensionContext) {
     const latest = ctx.sessionManager
       .getBranch()
@@ -135,15 +122,13 @@ export default function (pi: ExtensionAPI) {
   }
 
   pi.registerEntryRenderer(entry, (e, _options, theme) => {
-    const { project, targets: all } = e.data as Data;
-    const visible = all.slice(0, visibleRefs);
-    const more = all.slice(visibleRefs);
+    const { project, targets } = e.data as Data;
     let widths: number[] = [];
     return {
       render(width: number) {
         const rows = [
           truncateToWidth(theme.fg("dim", "  Open in Neovim"), width),
-          ...visible.map((target) => {
+          ...targets.map((target) => {
             const { title, directory } = displayParts(project, target);
             return truncateToWidth(
               `  ${theme.fg("accent", `[${title}]`)}${directory ? `  ${theme.fg("dim", directory)}` : ""}`,
@@ -151,10 +136,6 @@ export default function (pi: ExtensionAPI) {
             );
           }),
         ];
-        if (more.length)
-          rows.push(
-            truncateToWidth(`  ${theme.fg("accent", `[More files (${more.length})]`)}`, width),
-          );
         widths = rows.map(visibleWidth);
         return rows;
       },
@@ -170,10 +151,9 @@ export default function (pi: ExtensionAPI) {
           event.x >= (widths[event.y] ?? 0)
         )
           return;
-        const target = visible[event.y - 1];
-        if (target) void open(ctx, project, target);
-        else if (more.length && event.y === visible.length + 1) void pick(ctx, project, more);
-        else return;
+        const target = targets[event.y - 1];
+        if (!target) return;
+        void open(ctx, project, target);
         return { handled: true };
       },
     };
