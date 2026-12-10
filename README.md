@@ -17,6 +17,15 @@ If you previously ran `setup.sh`, check `~/.pi/agent/extensions`, `prompts`, and
 
 Run Pi through your existing nono profile from whichever project you are working in. The sandbox must allow Pi to read this checkout and any other paths it needs. Containers remain useful for reproducible or isolated project environments, but are not required by this workflow.
 
+## Session handoff
+
+With Pi 1.6+, run `/handoff` to carry forward the current goal, use `/handoff <goal>` to redirect it, or ask the agent
+for a handoff. Review the prompt, then press Enter to start a fresh session and send it.
+
+In a child session, run `/handoff-return` to draft a report for its parent. Edit it if needed, then press Enter to switch
+back and immediately send the report to the parent agent. Escape cancels without switching. Both sessions remain available
+in `/resume`. The return command needs a saved parent session.
+
 ## Neovim
 
 - [File jumps](extensions/nvim-jump.md) open Pi’s file references in Neovim.
