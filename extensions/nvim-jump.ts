@@ -6,7 +6,7 @@ import { discover, projectRoot, request } from "./nvim-bridge/client.ts";
 
 const entry = "nvim-jump";
 type Target = { path: string; line?: number; label?: string };
-type Data = { project: string; targets: Target[] };
+type Data = { messageId?: string; project: string; targets: Target[] };
 
 function displayParts(project: string, { path, line, label }: Target) {
   const file = basename(path);
@@ -83,7 +83,6 @@ async function jump(root: string, { path, line }: Target) {
 }
 
 export default function (pi: ExtensionAPI) {
-  let revision = 0;
   let lastCtx: ExtensionContext | undefined;
 
   async function open(ctx: ExtensionContext, project: string, target: Target) {
@@ -95,10 +94,16 @@ export default function (pi: ExtensionAPI) {
   }
 
   async function find(ctx: ExtensionContext) {
-    const latest = ctx.sessionManager
-      .getBranch()
-      .findLast((entry) => entry.type === "message" && entry.message.role === "assistant");
+    const branch = ctx.sessionManager.getBranch();
+    const latest = branch.findLast((e) => e.type === "message" && e.message.role === "assistant");
     if (latest?.type !== "message" || latest.message.role !== "assistant") return;
+    const alreadyEmbedded = branch.some(
+      (e) =>
+        e.type === "custom" &&
+        e.customType === entry &&
+        (e.data as Partial<Data> | undefined)?.messageId === latest.id,
+    );
+    if (alreadyEmbedded) return;
     const cwd = await realpath(ctx.cwd);
     const project = await projectRoot(cwd);
     const found = await references(
@@ -109,16 +114,7 @@ export default function (pi: ExtensionAPI) {
       cwd,
       project,
     );
-    return { project, found };
-  }
-
-  async function embed(ctx: ExtensionContext) {
-    if (!ctx.hasUI) return;
-    const current = ++revision;
-    const result = await find(ctx);
-    if (current !== revision || !result?.found.length) return;
-    // TUI-only transcript entry: persisted, never sent to the model.
-    pi.appendEntry<Data>(entry, { project: result.project, targets: result.found });
+    return { messageId: latest.id, project, found };
   }
 
   pi.registerEntryRenderer(entry, (e, _options, theme) => {
@@ -174,8 +170,22 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_tree", (_event, ctx) => {
     lastCtx = ctx;
   });
-  pi.on("agent_end", (_event, ctx) => {
+  pi.on("session_shutdown", () => {
+    lastCtx = undefined;
+  });
+  pi.on("agent_before_settle", async (event, ctx) => {
     lastCtx = ctx;
-    return embed(ctx);
+    if (!ctx.hasUI) return;
+    const result = await find(ctx);
+    if (!result?.found.length) return;
+    const data: Data = {
+      messageId: result.messageId,
+      project: result.project,
+      targets: result.found,
+    };
+    // TUI-only transcript entry: persisted, never sent to the model.
+    return {
+      entries: [...event.entries, { type: "custom", customType: entry, data }],
+    };
   });
 }
