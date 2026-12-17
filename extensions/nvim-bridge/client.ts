@@ -3,7 +3,7 @@ import { createConnection } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-type Channel = "jump" | "overseer";
+type Channel = "jump" | "overseer" | "walkthrough";
 export type Instance = { id: string; socket: string; focused: bigint };
 
 export async function projectRoot(cwd: string) {
@@ -49,12 +49,13 @@ export async function request(
   channel: Channel,
   instance: Instance,
   payload: object,
-  options: { timeout?: number; limit?: number; signal?: AbortSignal } = {},
+  options: { timeout?: number; limit?: number; requestLimit?: number; signal?: AbortSignal } = {},
 ): Promise<string | undefined> {
-  const { timeout = 2500, limit = 256, signal } = options;
+  const { timeout = 2500, limit = 256, requestLimit = 8192, signal } = options;
   signal?.throwIfAborted();
   const frame = `${JSON.stringify(payload)}\n`;
-  if (Buffer.byteLength(frame) > 8192) throw new Error("Neovim request exceeds the size limit");
+  if (Buffer.byteLength(frame) > requestLimit)
+    throw new Error("Neovim request exceeds the size limit");
   try {
     return await new Promise<string>((resolve, reject) => {
       const client = createConnection({ path: instance.socket, signal });
