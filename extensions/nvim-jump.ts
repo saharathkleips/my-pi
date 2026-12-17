@@ -11,9 +11,10 @@ type Data = { messageId?: string; project: string; targets: Target[] };
 function displayParts(project: string, { path, line, label }: Target) {
   const file = basename(path);
   const location = line === undefined ? file : `${file}:${line}`;
+  const dir = dirname(path);
   return {
     title: !label || label === location ? location : `${label} · ${location}`,
-    directory: relative(project, dirname(path)),
+    directory: inside(project, path) ? relative(project, dir) : dir,
   };
 }
 
@@ -35,6 +36,8 @@ function inside(root: string, path: string) {
 
 async function references(text: string, cwd: string, root: string) {
   const result = new Map<string, Target>();
+  const tmp = await realpath("/tmp").catch(() => undefined);
+  const allowed = (path: string) => inside(root, path) || (tmp !== undefined && inside(tmp, path));
   // Accept file-only destinations in Markdown links, but not arbitrary words in prose.
   const links =
     /(?<!!)\[([^\]\n]+)\]\((?:<([^<>\n]+)>|([^\s<>()]+))\)|(?:^|[\s(`"'<>])([^\s`"'<>()[\]#]+#L[1-9]\d*(?:-L[1-9]\d*)?)(?=$|[\s`"'<>),.;:\]])/g;
@@ -53,12 +56,12 @@ async function references(text: string, cwd: string, root: string) {
       ? [ref, resolve(root, `.${ref}`)]
       : [resolve(cwd, ref), resolve(root, ref)];
     for (const candidate of candidates) {
-      if (!inside(root, candidate)) continue;
+      if (!allowed(candidate) && !inside("/tmp", candidate)) continue;
       const path = await realpath(candidate).catch(() => undefined);
       if (
         !path ||
         /\p{Cc}/u.test(path) ||
-        !inside(root, path) ||
+        !allowed(path) ||
         !(await stat(path).catch(() => undefined))?.isFile()
       )
         continue;
